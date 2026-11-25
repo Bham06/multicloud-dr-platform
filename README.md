@@ -75,14 +75,18 @@ and it is a stronger check than most production teams actually have.
 
 ## Quickstart
 
-**Prerequisites:** `docker` (≥4 GB allocated), `kubectl`, `helm`, `gh` (authenticated),
-and either `k3d` (default, lighter) or `kind`.
+**Prerequisites:** `docker` (≥4 GB allocated), `kubectl`, `helm`, and either
+`k3d` (default, lighter) or `kind`. `gh` is only needed for a private fork.
 
-Argo CD pulls over the network — it cannot read your working copy — so the repo
-must be pushed. This one lives at `Bham06/multicloud-dr-platform`, and because
-it is **private**, `bootstrap.sh` reads a token from `gh auth token` and installs
-it as an Argo repository Secret. The token is applied directly to the cluster and
-never committed.
+Argo CD pulls over the network — it cannot read your working copy — so it syncs
+from whatever your `origin` remote points at (override with `REPO_URL=...`).
+A plain clone of this public repo works as-is, but Argo will deploy what is on
+GitHub, not your local edits; to change anything, fork it and push.
+
+If your fork is **private**, `bootstrap.sh` reads a token from `gh auth token`
+and installs it as an Argo repository Secret. The token is applied directly to
+the cluster and never committed. With no token available it assumes the repo is
+public and skips this step.
 
 ```bash
 make check      # portability guard — no cluster needed (this is what CI runs)
