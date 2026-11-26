@@ -1,0 +1,68 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# The policy engine only. Policies live in platform/kyverno-policies, for the
+# same reason the CNPG operator and the Postgres clusters are separate
+# components: the engine is identical everywhere and rarely changes, while the
+# policies are what moves through audit -> warn -> enforce.
+#
+# Identical on both clusters. A standby that admits workloads under different
+# rules from the primary is a standby whose failover behaviour is unknown.
+namespace: kyverno
+
+helmCharts:
+  - name: kyverno
+    repo: https://kyverno.github.io/kyverno/
+    version: 3.10.0        # -> Kyverno 1.20.0
+    releaseName: kyverno
+    namespace: kyverno
+    includeCRDs: true
+    valuesInline:
+      # Only two of the four controllers. Audit-mode validation needs the
+      # admission controller (evaluates requests as they arrive) and the reports
+      # controller (runs the background scan over what already exists and
+      # writes PolicyReports). The other two serve policy types this project
+      # does not use yet, and each costs a pod on a substrate with ~1.5 GB of
+      # headroom (ADR 0002):
+      #   background controller: GeneratingPolicy / mutate-existing
+      #   cleanup controller:    DeletingPolicy / TTL cleanup
+      backgroundController:
+        enabled: false
+      cleanupController:
+        enabled: false
+
+      # A pre-install/pre-upgrade Job that refuses to proceed if legacy
+      # kyverno.io ClusterPolicies exist (1.20 no longer executes them). These
+      # clusters are built from scratch and have never held one, so it guards
+      # nothing here. And Argo has no install/upgrade distinction: it maps both
+      # to PreSync, so the Job would run on every sync, as one more thing that
+      # can fail a sync of the policy engine.
+      #
+      # The other hooks stay. post-upgrade CRD migration (-> PostSync) is what
+      # makes an in-place chart bump safe, and the pre-delete webhook cleanup is
+      # what stops a webhook configuration outliving Kyverno if this component
+      # is ever removed.
+      upgrade:
+        legacyPolicyCheck:
+          enabled: false
+
+      # Requests trimmed for the local substrate, limits left at upstream
+      # defaults. An OOM-killed admission controller is not a cheap failure:
+      # with failurePolicy Ignore it silently stops auditing, and with Fail it
+      # blocks every pod in the cluster. Starving it of memory to save a few MB
+      # trades one of those for the other.
+      admissionController:
+        container:
+          resources:
+            requests:
+              cpu: 25m
+              memory: 96Mi
+            limits:
+              memory: 384Mi
+      reportsController:
+        resources:
+          requests:
+            cpu: 25m
+            memory: 64Mi
+          limits:
+            memory: 128Mi

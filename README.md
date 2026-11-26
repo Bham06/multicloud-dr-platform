@@ -201,7 +201,7 @@ gate that is always red is a gate everyone learns to ignore.
 | 4 | OTel + SLOs (Sloth); evaluator outside both clusters | $0 | **done** |
 | 5 | **First failover game day, fully local.** Measure RTO/RPO. | $0 | **done** — RTO 2m 07s, RPO 0 rows |
 | 5b | **First failback drill.** Restores replication; RPO must be 0. | $0 | **done** — RTO 51s, RPO 0 |
-| 6 | Kyverno, audit→warn→enforce; DORA control mapping + evidence | $0 | next |
+| 6 | Kyverno, audit→warn→enforce; DORA control mapping + evidence | $0 | in progress — PSS restricted, auditing |
 | 7 | Terraform for real AWS+GCP — **budget kill-switch first** | $0 | |
 | 8 | Burst #1: real EKS + GKE + HA VPN + real failover, then destroy | ~$30 | |
 | 9 | FinOps: FOCUS-normalize the real burst bills + OpenCost | ~$0 | |

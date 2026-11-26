@@ -1,0 +1,54 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Pod Security Standards "restricted", as Kyverno ValidatingPolicies (CEL).
+# Kyverno 1.20 no longer executes the legacy kyverno.io ClusterPolicy kind, so
+# these are policies.kyverno.io resources. Their validationActions take the same
+# Audit / Warn / Deny values as a native ValidatingAdmissionPolicy, which maps
+# one-to-one onto milestone 6's audit -> warn -> enforce.
+#
+# Phase 1: audit. Nothing is blocked and nothing is shown to the client;
+# violations land in PolicyReports, which is what the warn and enforce phases
+# are decided from.
+#
+# Needs the ValidatingPolicy CRD from platform/kyverno. Until that exists this
+# app fails and retries (clusters/*/platform.yaml), the same ordering mechanism
+# platform/postgres relies on for CNPG's CRDs.
+helmCharts:
+  - name: kyverno-policies
+    repo: https://kyverno.github.io/kyverno/
+    version: 3.10.0        # matches platform/kyverno; the two are released together
+    releaseName: kyverno-policies
+    valuesInline:
+      podSecurityStandard: restricted
+      validationFailureAction: Audit
+
+      # The chart defaults to Fail. That is wrong for an audit phase, and
+      # dangerous on the standby: an admission controller that is down or
+      # OOM-killed would reject every pod in the cluster, including the 0 -> 2
+      # scale-up a failover performs. A policy that blocks nothing by design
+      # must not be able to block everything by accident.
+      #
+      # Revisit for enforce. Ignore then means "Kyverno down = enforcement
+      # silently off", which is the opposite trade.
+      failurePolicy: Ignore
+
+      # Pinned, not `latest`. `latest` resolves from .Capabilities.KubeVersion,
+      # and under `kustomize --enable-helm` there is no cluster to ask, so it
+      # resolves to whatever helm binary does the rendering: v1.36 locally
+      # (helm 4.2), something older in CI (helm 3.16), something else again in
+      # Argo's repo-server. The policy content would depend on the renderer.
+      # v1.35 is what the k3d clusters run (k3s v1.35.5).
+      podSecurityVersion: v1.35
+
+      # kube-system is not ours: its contents are supplied by the distribution
+      # and differ between k3s, EKS and GKE, so a finding there says nothing
+      # about the workloads this platform moves between clouds. Excluded in the
+      # policy itself rather than relying on Kyverno's resourceFilters, because
+      # the background scan skips resourceFilters (skipResourceFilters: true).
+      #
+      # Everything else is audited on purpose, Argo and Kyverno included: the
+      # audit phase exists to find out what enforce would break.
+      vpolExclude:
+        excludeNamespaces:
+          - kube-system
